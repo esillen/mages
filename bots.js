@@ -96,7 +96,40 @@ export function runBotBehavior(game, bot, dt, actions) {
   let intentType = "fireball";
   let intentStrength = clamp(1 - d / GAMEPLAY_CONSTANTS.bots.engageRange, 0.35, 1);
 
-  const edge = Math.hypot(bot.x, bot.y) - game.arenaRadius;
+  const centerDist = Math.hypot(bot.x, bot.y);
+  const rnCenter = centerDist || 1;
+  const hazards = [
+    {
+      margin: game.arenaRadius - centerDist,
+      avoidDistance: GAMEPLAY_CONSTANTS.bots.outerLavaAvoidDistance,
+      gradX: -(bot.x / rnCenter),
+      gradY: -(bot.y / rnCenter),
+    },
+  ];
+  if (game.arenaId === "center_lava") {
+    hazards.push({
+      margin: centerDist - game.centerLavaRadius,
+      avoidDistance: GAMEPLAY_CONSTANTS.bots.centerLavaAvoidDistance,
+      gradX: bot.x / rnCenter,
+      gradY: bot.y / rnCenter,
+    });
+  }
+
+  let lavaAvoidX = 0;
+  let lavaAvoidY = 0;
+  let lavaDanger = 0;
+  let minLavaMargin = Infinity;
+  for (const h of hazards) {
+    minLavaMargin = Math.min(minLavaMargin, h.margin);
+    if (h.margin < h.avoidDistance) {
+      const danger = clamp((h.avoidDistance - h.margin) / h.avoidDistance, 0, 1.6);
+      lavaDanger = Math.max(lavaDanger, danger);
+      lavaAvoidX += h.gradX * (0.9 + danger * 2.8);
+      lavaAvoidY += h.gradY * (0.9 + danger * 2.8);
+    }
+  }
+  const nearLava = lavaDanger > 0.02;
+
   let mx = nx * 0.95;
   let my = ny * 0.95;
   if (d < GAMEPLAY_CONSTANTS.bots.kiteRange) {
@@ -106,10 +139,9 @@ export function runBotBehavior(game, bot, dt, actions) {
     mx += -ny * 0.45;
     my += nx * 0.45;
   }
-  if (edge > -70) {
-    const rn = Math.hypot(bot.x, bot.y) || 1;
-    mx += -(bot.x / rn) * 1.3;
-    my += -(bot.y / rn) * 1.3;
+  if (nearLava) {
+    mx += lavaAvoidX * 1.45;
+    my += lavaAvoidY * 1.45;
   }
   if (threat > 0) {
     mx += avoidX * 1.35;
@@ -191,7 +223,7 @@ export function runBotBehavior(game, bot, dt, actions) {
       }
     }
 
-    if (d < GAMEPLAY_CONSTANTS.bots.engageRange && threat < 0.55 && Math.random() < (d < 250 ? 0.78 : 0.55)) {
+    if (lavaDanger < 0.35 && d < GAMEPLAY_CONSTANTS.bots.engageRange && threat < 0.55 && Math.random() < (d < 250 ? 0.78 : 0.55)) {
       actions.spawnFireball(game, bot);
       intentX = fireAimX;
       intentY = fireAimY;
@@ -200,10 +232,10 @@ export function runBotBehavior(game, bot, dt, actions) {
     }
 
     if (bot.tpCd <= 0) {
-      if (edge > -8) {
-        const rn = Math.hypot(bot.x, bot.y) || 1;
-        intentX = -(bot.x / rn);
-        intentY = -(bot.y / rn);
+      if (lavaDanger > 0.58 || minLavaMargin < 22) {
+        const anorm = Math.hypot(lavaAvoidX, lavaAvoidY) || 1;
+        intentX = lavaAvoidX / anorm;
+        intentY = lavaAvoidY / anorm;
         intentType = "teleport";
         intentStrength = 1;
         bot.aimX = intentX;

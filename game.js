@@ -1,7 +1,7 @@
 import { STATE } from "./GAMEPLAY_CONSTANTS.js";
 import { clamp } from "./utils.js";
 import { createAssets } from "./assets.js";
-import { createGame, setupKeyboard, pollInputs, updateGame, updateCamera, worldToScreen } from "./gameplay.js";
+import { createGame, setupInput, pollInputs, updateGame, updateCamera, worldToScreen } from "./gameplay.js";
 import { renderGame } from "./render.js";
 
 const canvas = document.getElementById("game");
@@ -20,7 +20,7 @@ window.addEventListener("resize", resize);
 resize();
 
 const game = createGame(createAssets());
-setupKeyboard(game);
+setupInput(game, canvas);
 
 let last = performance.now();
 function frame(now) {

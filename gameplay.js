@@ -34,10 +34,17 @@ export function createGame(assets) {
     keysDown: new Set(),
     keysPressed: new Set(),
     connectedSlots: [false, false, false, false],
+    canvas: null,
+    mouseX: 0,
+    mouseY: 0,
+    mouseDown: false,
+    mousePressed: false,
   };
 }
 
-export function setupKeyboard(game) {
+export function setupInput(game, canvas) {
+  const canvasEl = canvas || game.canvas || document.getElementById("game");
+  game.canvas = canvasEl || null;
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
     if (key === " " || key === "space") e.preventDefault();
@@ -48,6 +55,42 @@ export function setupKeyboard(game) {
   window.addEventListener("keyup", (e) => {
     game.keysDown.delete(e.key.toLowerCase());
   });
+
+  function updateMousePos(e) {
+    if (!game.canvas) return;
+    const rect = game.canvas.getBoundingClientRect();
+    const sx = game.canvas.width / Math.max(1, rect.width);
+    const sy = game.canvas.height / Math.max(1, rect.height);
+    game.mouseX = (e.clientX - rect.left) * sx;
+    game.mouseY = (e.clientY - rect.top) * sy;
+  }
+
+  window.addEventListener("mousemove", updateMousePos);
+  if (game.canvas) {
+    game.canvas.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      updateMousePos(e);
+      game.mousePressed = !game.mouseDown;
+      game.mouseDown = true;
+    });
+  }
+  window.addEventListener("mouseup", (e) => {
+    if (e.button !== 0) return;
+    game.mouseDown = false;
+  });
+}
+
+// Backward-compatible alias for older entrypoints/imports.
+export const setupKeyboard = setupInput;
+
+function screenToWorld(game, sx, sy) {
+  const cam = game.camera;
+  const isoX = (sx - game.canvas.width / 2) / cam.zoom + cam.x;
+  const isoY = (sy - game.canvas.height / 2) / cam.zoom + cam.y;
+  const x = (isoX / GAMEPLAY_CONSTANTS.projection.isoX + isoY / GAMEPLAY_CONSTANTS.projection.isoY) * 0.5;
+  const y = (isoY / GAMEPLAY_CONSTANTS.projection.isoY - isoX / GAMEPLAY_CONSTANTS.projection.isoX) * 0.5;
+  return { x, y };
 }
 
 function getPads() {
@@ -102,7 +145,8 @@ function startMatch(game, pads) {
   game.seats = [];
   let botsLeft = game.lobbyBots;
   for (let i = 0; i < GAMEPLAY_CONSTANTS.maxPlayers; i++) {
-    const humanReady = game.lobbyReady[i] && !!pads[i];
+    const keyboardP1 = i === 0 && game.lobbyReady[0];
+    const humanReady = game.lobbyReady[i] && (!!pads[i] || keyboardP1);
     if (humanReady) {
       game.seats.push({ slot: i, isBot: false, profile: i });
     } else if (botsLeft > 0) {
@@ -185,7 +229,8 @@ function damagePlayer(game, target, amount, kbX, kbY, kbPower) {
   if (!target.alive) return;
   target.hp -= amount;
   const missing = 1 - target.hp / GAMEPLAY_CONSTANTS.health.max;
-  const sens = 1 + clamp(missing, 0, 1.2) * 1.25;
+  const m = clamp(missing, 0, 1);
+  const sens = 1 + m * 1.4 + m * m * 5.1;
   target.vx += kbX * kbPower * sens;
   target.vy += kbY * kbPower * sens;
   if (target.hp <= 0) {
@@ -283,17 +328,20 @@ export function pollInputs(game, dt) {
   const pads = getPads();
   game.connectedSlots = [false, false, false, false];
   for (let i = 0; i < GAMEPLAY_CONSTANTS.maxPlayers; i++) game.connectedSlots[i] = !!pads[i];
+  game.connectedSlots[0] = true;
 
   if (game.state === STATE.TITLE) {
     for (let i = 0; i < GAMEPLAY_CONSTANTS.maxPlayers; i++) {
       const pad = pads[i];
       if (!pad) {
-        game.lobbyReady[i] = false;
+        if (i !== 0) game.lobbyReady[i] = false;
         continue;
       }
       if (buttonPressed(game, pad, BUTTON.A)) game.lobbyReady[i] = true;
       if (buttonPressed(game, pad, BUTTON.B)) game.lobbyReady[i] = false;
     }
+    if (game.keysPressed.has("r")) game.lobbyReady[0] = true;
+    if (game.keysPressed.has("u")) game.lobbyReady[0] = false;
 
     const p1 = pads[0];
     if ((p1 && buttonPressed(game, p1, BUTTON.Y)) || game.keysPressed.has("y")) {
@@ -302,7 +350,11 @@ export function pollInputs(game, dt) {
 
     const startPressed = game.keysPressed.has(" ") || game.keysPressed.has("space");
     if ((p1 && buttonPressed(game, p1, BUTTON.START)) || startPressed) {
-      const readyCount = game.lobbyReady.filter((r, i) => r && pads[i]).length;
+      const readyCount = game.lobbyReady.filter((r, i) => {
+        if (!r) return false;
+        if (i === 0) return true;
+        return !!pads[i];
+      }).length;
       if (readyCount + game.lobbyBots === GAMEPLAY_CONSTANTS.maxPlayers) {
         startMatch(game, pads);
       }
@@ -314,45 +366,94 @@ export function pollInputs(game, dt) {
         continue;
       }
       const pad = pads[p.slot];
-      if (!pad || !p.alive) {
+      const keyboardMouseP1 = p.slot === 0 && !pad;
+      if ((!pad && !keyboardMouseP1) || !p.alive) {
         p.moveX = 0;
         p.moveY = 0;
         p.intentStrength = 0;
         continue;
       }
 
-      if (p.castTimer <= 0) {
-        p.moveX = axisWithDeadzone(pad.axes[0] || 0);
-        p.moveY = axisWithDeadzone(pad.axes[1] || 0);
-        const ax = axisWithDeadzone(pad.axes[2] || 0);
-        const ay = axisWithDeadzone(pad.axes[3] || 0);
-        const aimStrength = clamp(Math.hypot(ax, ay), 0, 1);
-        if (Math.hypot(ax, ay) > 0.2) {
-          p.aimX = ax;
-          p.aimY = ay;
-        }
-        p.intentX = p.aimX;
-        p.intentY = p.aimY;
-        p.intentType = "fireball";
-        p.intentStrength = aimStrength;
-      } else {
-        p.moveX = 0;
-        p.moveY = 0;
-        p.intentX = p.aimX;
-        p.intentY = p.aimY;
-        p.intentType = "channel";
-        p.intentStrength = 0.35;
-      }
+      if (keyboardMouseP1) {
+        if (p.castTimer <= 0) {
+          const sx = (game.keysDown.has("d") ? 1 : 0) - (game.keysDown.has("a") ? 1 : 0);
+          const sy = (game.keysDown.has("s") ? 1 : 0) - (game.keysDown.has("w") ? 1 : 0);
+          if (sx !== 0 || sy !== 0) {
+            // Convert screen-space intent (WASD) into isometric world movement.
+            const wx = sx + sy;
+            const wy = -sx + sy;
+            const wlen = Math.hypot(wx, wy) || 1;
+            p.moveX = wx / wlen;
+            p.moveY = wy / wlen;
+          } else {
+            p.moveX = 0;
+            p.moveY = 0;
+          }
 
-      if (buttonPressed(game, pad, BUTTON.RT)) spawnFireball(game, p);
-      if (buttonPressed(game, pad, BUTTON.LT)) {
-        p.intentX = p.aimX;
-        p.intentY = p.aimY;
-        p.intentType = "teleport";
-        p.intentStrength = Math.max(0.85, p.intentStrength || 0);
-        doTeleport(game, p);
+          const mw = screenToWorld(game, game.mouseX, game.mouseY);
+          const ax = mw.x - p.x;
+          const ay = mw.y - p.y;
+          const an = Math.hypot(ax, ay);
+          if (an > 1) {
+            p.aimX = ax / an;
+            p.aimY = ay / an;
+          }
+          p.intentX = p.aimX;
+          p.intentY = p.aimY;
+          p.intentType = "fireball";
+          p.intentStrength = clamp(an / 380, 0, 1);
+        } else {
+          p.moveX = 0;
+          p.moveY = 0;
+          p.intentX = p.aimX;
+          p.intentY = p.aimY;
+          p.intentType = "channel";
+          p.intentStrength = 0.35;
+        }
+
+        if (game.mousePressed) spawnFireball(game, p);
+        if (game.keysPressed.has("shift")) {
+          p.intentX = p.aimX;
+          p.intentY = p.aimY;
+          p.intentType = "teleport";
+          p.intentStrength = Math.max(0.85, p.intentStrength || 0);
+          doTeleport(game, p);
+        }
+        if (game.keysPressed.has(" ") || game.keysPressed.has("space")) startNova(p);
+      } else {
+        if (p.castTimer <= 0) {
+          p.moveX = axisWithDeadzone(pad.axes[0] || 0);
+          p.moveY = axisWithDeadzone(pad.axes[1] || 0);
+          const ax = axisWithDeadzone(pad.axes[2] || 0);
+          const ay = axisWithDeadzone(pad.axes[3] || 0);
+          const aimStrength = clamp(Math.hypot(ax, ay), 0, 1);
+          if (Math.hypot(ax, ay) > 0.2) {
+            p.aimX = ax;
+            p.aimY = ay;
+          }
+          p.intentX = p.aimX;
+          p.intentY = p.aimY;
+          p.intentType = "fireball";
+          p.intentStrength = aimStrength;
+        } else {
+          p.moveX = 0;
+          p.moveY = 0;
+          p.intentX = p.aimX;
+          p.intentY = p.aimY;
+          p.intentType = "channel";
+          p.intentStrength = 0.35;
+        }
+
+        if (buttonPressed(game, pad, BUTTON.RT)) spawnFireball(game, p);
+        if (buttonPressed(game, pad, BUTTON.LT)) {
+          p.intentX = p.aimX;
+          p.intentY = p.aimY;
+          p.intentType = "teleport";
+          p.intentStrength = Math.max(0.85, p.intentStrength || 0);
+          doTeleport(game, p);
+        }
+        if (buttonPressed(game, pad, BUTTON.A)) startNova(p);
       }
-      if (buttonPressed(game, pad, BUTTON.A)) startNova(p);
     }
   } else if (game.state === STATE.ROUND_SCORE || game.state === STATE.FINAL_SCORE) {
     const p1 = pads[0];
@@ -364,6 +465,7 @@ export function pollInputs(game, dt) {
   }
 
   updatePadMemory(game, pads);
+  game.mousePressed = false;
   game.keysPressed.clear();
 }
 
