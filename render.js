@@ -256,9 +256,11 @@ function drawTeleportFx(ctx, canvas, game, worldToScreenFn) {
 }
 
 function drawHud(ctx, canvas, game) {
-  const pad = 18;
-  const cardW = 210;
-  const cardH = 84;
+  const uiScale = clamp(Math.min(canvas.width / 1920, canvas.height / 1080), 0.95, 1.9);
+  const pad = Math.floor(18 * uiScale);
+  const cardW = Math.floor(290 * uiScale);
+  const cardH = Math.floor(122 * uiScale);
+  const portrait = Math.floor(96 * uiScale);
   const corners = [
     { x: pad, y: pad },
     { x: canvas.width - cardW - pad, y: pad },
@@ -271,16 +273,16 @@ function drawHud(ctx, canvas, game) {
     const y = corners[i].y;
     ctx.fillStyle = "rgba(20,16,13,0.72)";
     ctx.fillRect(x, y, cardW, cardH);
-    ctx.drawImage(game.assets[p.profile].portrait, x + 8, y + 8, 68, 68);
+    ctx.drawImage(game.assets[p.profile].portrait, x + 10 * uiScale, y + 10 * uiScale, portrait, portrait);
     ctx.fillStyle = "#f4e8cd";
-    ctx.font = "bold 20px Trebuchet MS";
-    ctx.fillText(`${p.isBot ? "BOT" : "P" + (p.slot + 1)} ${game.assets[p.profile].name}`, x + 84, y + 28);
+    ctx.font = `bold ${Math.floor(28 * uiScale)}px Trebuchet MS`;
+    ctx.fillText(`${p.isBot ? "BOT" : "P" + (p.slot + 1)} ${game.assets[p.profile].name}`, x + 20 * uiScale + portrait, y + 38 * uiScale);
     ctx.fillStyle = "#ffcf7a";
-    ctx.font = "bold 24px Trebuchet MS";
-    ctx.fillText(`Score: ${game.scores[i]}`, x + 84, y + 58);
+    ctx.font = `bold ${Math.floor(32 * uiScale)}px Trebuchet MS`;
+    ctx.fillText(`Score: ${game.scores[i]}`, x + 20 * uiScale + portrait, y + 76 * uiScale);
     ctx.fillStyle = "#c8ffcb";
-    ctx.font = "bold 18px Trebuchet MS";
-    ctx.fillText(`HP ${Math.max(0, Math.ceil(p.hp))}/${GAMEPLAY_CONSTANTS.health.max}`, x + 84, y + 78);
+    ctx.font = `bold ${Math.floor(24 * uiScale)}px Trebuchet MS`;
+    ctx.fillText(`HP ${Math.max(0, Math.ceil(p.hp))}/${GAMEPLAY_CONSTANTS.health.max}`, x + 20 * uiScale + portrait, y + 108 * uiScale);
   }
 
   const remain = Math.max(0, GAMEPLAY_CONSTANTS.arena.shrinkDuration - game.roundTime);
@@ -327,39 +329,40 @@ function drawTitle(ctx, canvas, game) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  const uiScale = clamp(Math.min(canvas.width / 1920, canvas.height / 1080), 0.85, 2.2);
   ctx.fillStyle = "#ffb95d";
-  ctx.font = "bold 84px Trebuchet MS";
+  ctx.font = `bold ${Math.floor(84 * uiScale)}px Trebuchet MS`;
   ctx.textAlign = "center";
-  ctx.fillText("MAGES", canvas.width / 2, 112);
+  ctx.fillText("MAGES", canvas.width / 2, 112 * uiScale);
 
-  ctx.font = "24px Trebuchet MS";
+  ctx.font = `${Math.floor(24 * uiScale)}px Trebuchet MS`;
   ctx.fillStyle = "#f2dfba";
-  ctx.fillText("Controller Arena Brawler", canvas.width / 2, 148);
+  ctx.fillText("Controller Arena Brawler", canvas.width / 2, 148 * uiScale);
 
-  const margin = 26;
+  const margin = Math.floor(26 * uiScale);
   const portraitW = Math.floor(canvas.width * 0.34);
   const portraitH = Math.floor(canvas.height * 0.38);
   const slots = [
-    { x: margin, y: margin + 150, infoX: margin + 12, infoY: margin + 150 + portraitH + 10, align: "left" },
+    { x: margin, y: margin + 150 * uiScale, infoX: margin + 12 * uiScale, infoY: margin + 150 * uiScale + portraitH + 10 * uiScale, align: "left" },
     {
       x: canvas.width - portraitW - margin,
-      y: margin + 150,
-      infoX: canvas.width - margin - 12,
-      infoY: margin + 150 + portraitH + 10,
+      y: margin + 150 * uiScale,
+      infoX: canvas.width - margin - 12 * uiScale,
+      infoY: margin + 150 * uiScale + portraitH + 10 * uiScale,
       align: "right",
     },
     {
       x: margin,
-      y: canvas.height - portraitH - margin - 120,
-      infoX: margin + 12,
-      infoY: canvas.height - margin - 104,
+      y: canvas.height - portraitH - margin - 120 * uiScale,
+      infoX: margin + 12 * uiScale,
+      infoY: canvas.height - margin - 104 * uiScale,
       align: "left",
     },
     {
       x: canvas.width - portraitW - margin,
-      y: canvas.height - portraitH - margin - 120,
-      infoX: canvas.width - margin - 12,
-      infoY: canvas.height - margin - 104,
+      y: canvas.height - portraitH - margin - 120 * uiScale,
+      infoX: canvas.width - margin - 12 * uiScale,
+      infoY: canvas.height - margin - 104 * uiScale,
       align: "right",
     },
   ];
@@ -376,31 +379,31 @@ function drawTitle(ctx, canvas, game) {
 
     ctx.textAlign = slot.align;
     ctx.fillStyle = "#f4e6c6";
-    ctx.font = "bold 30px Trebuchet MS";
+    ctx.font = `bold ${Math.floor(42 * uiScale)}px Trebuchet MS`;
     ctx.fillText(`Player ${i + 1}: ${game.assets[i].name}`, slot.infoX, slot.infoY);
-    ctx.font = "18px Trebuchet MS";
-    ctx.fillText(game.assets[i].title, slot.infoX, slot.infoY + 24);
+    ctx.font = `${Math.floor(28 * uiScale)}px Trebuchet MS`;
+    ctx.fillText(game.assets[i].title, slot.infoX, slot.infoY + 34 * uiScale);
 
-    ctx.font = "bold 22px Trebuchet MS";
+    ctx.font = `bold ${Math.floor(34 * uiScale)}px Trebuchet MS`;
     if (!connected) {
       ctx.fillStyle = "#e17f76";
-      ctx.fillText("No controller", slot.infoX, slot.infoY + 52);
+      ctx.fillText("No controller", slot.infoX, slot.infoY + 76 * uiScale);
     } else if (ready) {
       ctx.fillStyle = "#99ff7f";
-      ctx.fillText("READY", slot.infoX, slot.infoY + 52);
+      ctx.fillText("READY", slot.infoX, slot.infoY + 76 * uiScale);
     } else {
       ctx.fillStyle = "#ffcb77";
-      ctx.fillText("Press A to Ready", slot.infoX, slot.infoY + 52);
+      ctx.fillText("Press A to Ready", slot.infoX, slot.infoY + 76 * uiScale);
     }
     ctx.fillStyle = "#dbc8a2";
-    ctx.font = "17px Trebuchet MS";
-    ctx.fillText("Press B to Unready", slot.infoX, slot.infoY + 74);
+    ctx.font = `${Math.floor(26 * uiScale)}px Trebuchet MS`;
+    ctx.fillText("Press B to Unready", slot.infoX, slot.infoY + 108 * uiScale);
 
     if (i === 0) {
       ctx.fillStyle = "#c1baff";
-      ctx.fillText(`Y: Bots = ${game.lobbyBots}`, slot.infoX, slot.infoY + 98);
+      ctx.fillText(`Y: Bots = ${game.lobbyBots}`, slot.infoX, slot.infoY + 142 * uiScale);
       ctx.fillStyle = "#ffd67a";
-      ctx.fillText("START: Launch", slot.infoX, slot.infoY + 120);
+      ctx.fillText("START: Launch", slot.infoX, slot.infoY + 174 * uiScale);
     }
   }
 
@@ -409,13 +412,13 @@ function drawTitle(ctx, canvas, game) {
 
   ctx.textAlign = "center";
   ctx.fillStyle = valid ? "#95ffa0" : "#ff9f8e";
-  ctx.font = "bold 24px Trebuchet MS";
+  ctx.font = `bold ${Math.floor(30 * uiScale)}px Trebuchet MS`;
   ctx.fillText(
     valid
       ? `Ready to start: ${readyCount} players + ${game.lobbyBots} bots = ${GAMEPLAY_CONSTANTS.maxPlayers}`
       : `Need players + bots to equal ${GAMEPLAY_CONSTANTS.maxPlayers} (currently ${readyCount + game.lobbyBots})`,
     canvas.width / 2,
-    canvas.height - 70
+    canvas.height - 70 * uiScale
   );
 }
 
